@@ -943,8 +943,8 @@ export class PayrollSummariesComponent {
             <td style="border-left:none;">${this.calculationData?.advance_amount ?? 0}</td>
           </tr>
           <tr>
-            <td style="border-right:none;"></td>
-            <td style="border-left:none; border-right:none;"></td>
+            <td style="border-right:none;">Holiday Pay</td>
+            <td style="border-left:none; border-right:none;">${this.calculationData?.default_holiday_pay ?? 0}</td>
             <td style="border-left:1px solid #000; border-right:none;">Total Miscellaneous Deductions</td>
             <td style="border-left:none;">${this.calculationData?.extra_deductions ?? 0}</td>
           </tr>

@@ -232,6 +232,7 @@ function writeEmployeeBlock(
         result: num(emp.job_amount)
       }
     },
+    { label: 'Holiday Pay', value: num(emp.default_holiday_pay) },
     { label: 'Add Other', value: num(emp.misc_expense) },
     { label: 'Deduction Salary Adv', value: num(emp.adv_deduction) },
     { label: 'Other Deduction', value: num(emp.misc_deduction) },
@@ -263,7 +264,7 @@ function writeEmployeeBlock(
   ws.getCell(rTotalSalary, startCol).value = 'Total Salary';
   styleCell(ws.getCell(rTotalSalary, valueCol), { bold: true, size: 12, fill: 'FFFFFF00', numFmt: '0' });
   ws.getCell(rTotalSalary, valueCol).value = {
-    formula: `ROUND(${v(0)}+${v(1)}-${v(2)}-${v(3)}-${v(4)}-${v(5)}-${v(6)}-${v(7)}-${v(8)},0)`,
+    formula: `ROUND(${v(0)}+${v(1)}+${v(2)}-${v(3)}-${v(4)}-${v(5)}-${v(6)}-${v(7)}-${v(8)}-${v(9)},0)`,
     result: num(emp.net_salary)
   };
   ws.getRow(rTotalSalary).height = 19.5;

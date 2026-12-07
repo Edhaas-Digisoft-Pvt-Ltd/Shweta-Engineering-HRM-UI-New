@@ -21,6 +21,10 @@ export class DieRateConfigComponent implements OnInit {
   // grid columns: Die Number + one rate column for every operation (comes from the API) + Action
   columnDefs: ColDef[] = [];
 
+  hourRateForm!: FormGroup;
+  isHourRateSubmitted = false;
+  isSavingHourRate = false;
+
   public defaultColDef: ColDef = {
     editable: false,
     flex: 1,
@@ -33,6 +37,10 @@ export class DieRateConfigComponent implements OnInit {
     this.EditDieRateForm = this.fb.group({
       die_number: [{ value: '', disabled: true }],
       rates: this.fb.array([]),
+    });
+
+    this.hourRateForm = this.fb.group({
+      rate_per_hr: ['', [Validators.required, Validators.min(0.01), Validators.max(100000)]],
     });
 
     this.buildColumns([]);
@@ -153,5 +161,43 @@ export class DieRateConfigComponent implements OnInit {
       : this.rowData.filter((row: any) =>
         (row.die_number ?? '').toString().toLowerCase().includes(text)
       );
+  }
+
+  openHourRateModal() {
+    this.isHourRateSubmitted = false;
+    this.hourRateForm.reset({ rate_per_hr: '' });
+
+    this.service.post('fetch-hour-rate', {}).subscribe(
+      (res: any) => {
+        this.hourRateForm.patchValue({ rate_per_hr: res.rate_per_hr || '' });
+        const el = document.getElementById('hourratemodal');
+        if (el) {
+          (bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el)).show();
+        }
+      },
+      () => this.toastr.error('Failed to load hour rate')
+    );
+  }
+
+  updateHourRate() {
+    this.isHourRateSubmitted = true;
+    if (this.hourRateForm.invalid) {
+      this.toastr.error('Please enter a valid hour rate!!');
+      return;
+    }
+
+    this.isSavingHourRate = true;
+    this.service.post('update-hour-rate', this.hourRateForm.value).subscribe(
+      () => {
+        this.isSavingHourRate = false;
+        this.toastr.success('Hour rate updated successfully');
+        const el = document.getElementById('hourratemodal');
+        if (el) bootstrap.Modal.getInstance(el)?.hide();
+      },
+      () => {
+        this.isSavingHourRate = false;
+        this.toastr.error('Failed to update hour rate');
+      }
+    );
   }
 }
