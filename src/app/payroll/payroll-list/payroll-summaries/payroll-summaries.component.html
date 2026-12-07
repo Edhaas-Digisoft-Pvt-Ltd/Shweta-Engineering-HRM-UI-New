@@ -128,6 +128,7 @@
                                             <thead>
                                                 <tr>
                                                     <th>Die No</th>
+                                                    <th>Operation</th>
                                                     <th class="text-end">Jobs Done</th>
                                                     <th class="text-end">Die Rate (₹)</th>
                                                     <th class="text-end">Amount (₹)</th>
@@ -136,12 +137,21 @@
                                             <tbody>
                                                 <tr *ngFor="let d of dieDetails">
                                                     <td>{{ d.die_number }}</td>
+                                                    <td>{{ d.operation_name || '-' }}</td>
                                                     <td class="text-end">{{ formatted(d.jobs_done) }}</td>
                                                     <td class="text-end">{{ formattedMoney(d.die_rate) }}</td>
                                                     <td class="text-end">{{ formattedMoney(d.amount) }}</td>
                                                 </tr>
+                                                <tr class="fw-bold" *ngIf="hasHelperAmount">
+                                                    <td colspan="4" class="text-end">Die Amount</td>
+                                                    <td class="text-end">{{ formattedMoney(dieAmountTotal) }}</td>
+                                                </tr>
+                                                <tr class="fw-bold" *ngIf="hasHelperAmount">
+                                                    <td colspan="4" class="text-end">Helper Amount ({{ calculationData?.helper_hours }} hrs)</td>
+                                                    <td class="text-end">{{ formattedMoney(calculationData?.helper_amount) }}</td>
+                                                </tr>
                                                 <tr class="fw-bold">
-                                                    <td colspan="3" class="text-end">Total Job Amount</td>
+                                                    <td colspan="4" class="text-end">Total Job Amount</td>
                                                     <td class="text-end">{{ formattedMoney(calculationData?.job_amount) }}</td>
                                                 </tr>
                                             </tbody>
@@ -240,8 +250,13 @@
                                 </div>
                             </div>
 
-                            <div class="row m-0 p-0 px-2 mt-3">
-                                <div class="add-advance-salary-wrapper mb-3 p-3 border rounded">
+                            <!-- Miscellaneous expenses: time based screen keeps the original layout -->
+                            <div class="row m-0 p-0 px-2 mt-3" *ngIf="!isJobBased">
+                                <ng-container *ngTemplateOutlet="expensesTpl"></ng-container>
+                            </div>
+
+                            <ng-template #expensesTpl>
+                                <div class="add-advance-salary-wrapper p-3 border rounded" [ngClass]="isJobBased ? 'h-100' : 'mb-3'">
                                     <div class="row m-0 p-0">
                                         <h5 class="section-header">
                                             <i class="bi bi-wallet2 me-2"></i>
@@ -265,7 +280,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="col-md-6 mb-3">
+                                                <div [ngClass]="isJobBased ? 'col-12' : 'col-md-6'" class="mb-3">
                                                     <label>Reason <span class="text-danger">*</span></label>
                                                     <input type="text" class="form-control"
                                                         formControlName="expenseDescription" placeholder="Enter reason"
@@ -276,7 +291,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="col-md-4 mb-3">
+                                                <div [ngClass]="isJobBased ? 'col-8' : 'col-md-4'" class="mb-3">
                                                     <label>Amount <span class="text-danger">*</span></label>
                                                     <input type="text" inputmode="decimal" class="form-control"
                                                         formControlName="expenseAmount" placeholder="Enter amount"
@@ -299,7 +314,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="col-md-2 d-flex align-items-end mb-3">
+                                                <div [ngClass]="isJobBased ? 'col-4' : 'col-md-2'" class="d-flex align-items-end mb-3">
                                                     <button class="btn comBtn w-100 text-white" type="submit">
                                                         Add
                                                     </button>
@@ -337,7 +352,7 @@
 
                                     </div>
                                 </div>
-                            </div>
+                            </ng-template>
 
                             <div *ngIf="false" class="row m-0 p-0 px-2 mt-1">
                                 <div class="card p-0">
@@ -568,6 +583,109 @@
                                         </tbody>
                                     </table>
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Job based operators: helper hours + misc expenses use the full width below the job table -->
+                    <div class="col-12 mt-3 mb-3" *ngIf="isJobBased">
+                        <div class="row g-3">
+                                <!-- Helper hours (job based operators only) -->
+                                <div class="col-lg-6" *ngIf="showHelperHours">
+                                    <div class="add-advance-salary-wrapper p-3 border rounded h-100">
+                                        <h5 class="section-header">
+                                            <i class="bi bi-people me-2"></i>
+                                            Helper Hours
+                                        </h5>
+                                        <form [formGroup]="helperForm" (ngSubmit)="addHelperHours()">
+                                            <div class="row g-2 mt-1">
+                                                <div class="col-12 d-flex align-items-center gap-3">
+                                                    <label class="mb-0 text-nowrap">Rate per hour (₹) <span class="text-danger">*</span></label>
+                                                    <div class="input-group flex-grow-1">
+                                                        <input type="text" inputmode="decimal" class="form-control"
+                                                            formControlName="rate" placeholder="Rate for the month"
+                                                            [ngClass]="{'is-invalid': isHelperSubmitted && helperForm.get('rate')?.invalid}"
+                                                            (keypress)="allowOnlyNumbers($event)"
+                                                            (paste)="onAmountPaste($event)">
+                                                        <button class="btn btn-outline-secondary" type="button"
+                                                            *ngIf="helperList.length > 0" (click)="updateHelperRate()"
+                                                            title="Apply this rate to all helper entries of the month">
+                                                            Apply
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="row g-2 mt-1 align-items-end">
+                                                <div class="col-4">
+                                                    <label>Date <span class="text-danger">*</span></label>
+                                                    <input type="date" class="form-control" formControlName="helperDate"
+                                                        [min]="otMinDate" [max]="otMaxDate"
+                                                        [ngClass]="{'is-invalid': isHelperSubmitted && helperForm.get('helperDate')?.invalid}">
+                                                </div>
+                                                <div class="col-3">
+                                                    <label>Helper Hrs <span class="text-danger">*</span></label>
+                                                    <input type="text" inputmode="decimal" class="form-control"
+                                                        formControlName="hours" placeholder="Hours"
+                                                        [ngClass]="{'is-invalid': isHelperSubmitted && helperForm.get('hours')?.invalid}"
+                                                        (keypress)="allowOnlyNumbers($event)"
+                                                        (paste)="onAmountPaste($event)">
+                                                </div>
+                                                <div class="col-3">
+                                                    <label>Amount (₹)</label>
+                                                    <input type="text" class="form-control readOnlyInput"
+                                                        [value]="formattedMoney(helperPreviewAmount)" readonly>
+                                                </div>
+                                                <div class="col-2">
+                                                    <button class="btn comBtn w-100 text-white" type="submit"
+                                                        [disabled]="isSavingHelper">
+                                                        Add
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="text-danger small mt-1"
+                                                *ngIf="isHelperSubmitted && (helperForm.get('helperDate')?.invalid || helperForm.get('hours')?.invalid || helperForm.get('rate')?.invalid)">
+                                                Enter rate, date and valid hours (0.01 to 24, up to 2 decimals).
+                                            </div>
+                                        </form>
+
+                                        <table class="table table-bordered table-striped mt-3">
+                                            <thead>
+                                                <tr>
+                                                    <th>Date</th>
+                                                    <th>Hrs</th>
+                                                    <th>Rate (₹)</th>
+                                                    <th>Amount (₹)</th>
+                                                    <th></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr *ngIf="helperList.length === 0">
+                                                    <td colspan="5" class="text-center text-muted">No helper hours added.</td>
+                                                </tr>
+                                                <tr *ngFor="let item of helperList">
+                                                    <td>{{ item.helper_date | date:'dd-MM-yyyy' }}</td>
+                                                    <td>{{ item.hours }}</td>
+                                                    <td>{{ formattedMoney(item.rate_per_hr) }}</td>
+                                                    <td>{{ formattedMoney(item.amount) }}</td>
+                                                    <td class="text-center">
+                                                        <i class="bi bi-trash text-danger fs-5 cursor-pointer"
+                                                            (click)="deleteHelperHours(item.helper_id)">
+                                                        </i>
+                                                    </td>
+                                                </tr>
+                                                <tr class="fw-bold" *ngIf="helperList.length > 0">
+                                                    <td>Total</td>
+                                                    <td>{{ helperTotalHours }}</td>
+                                                    <td></td>
+                                                    <td>{{ formattedMoney(helperTotalAmount) }}</td>
+                                                    <td></td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                            <div [ngClass]="showHelperHours ? 'col-lg-6' : 'col-12'">
+                                <ng-container *ngTemplateOutlet="expensesTpl"></ng-container>
                             </div>
                         </div>
                     </div>

@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ColDef } from 'ag-grid-community';
 import * as bootstrap from 'bootstrap';
 import { ToastrService } from 'ngx-toastr';
@@ -18,26 +18,8 @@ export class DieRateConfigComponent implements OnInit {
   searchText = '';
   filteredRows: any[] = [];
 
-  columnDefs: ColDef[] = [
-    { headerName: 'Die Number', field: 'die_number', sortable: true, filter: true },
-    { headerName: 'Remark', field: 'remark', sortable: true, filter: true },
-    { headerName: 'Rate', field: 'die_rate', sortable: true, filter: true },
-    {
-      headerName: 'Action',
-      sortable: false,
-      filter: false,
-      cellRenderer: () =>
-        `<button type="button" class="btn btn-sm mb-1 edit-btn" style="background-color:#C8E3FF">
-        <i class="bi bi-pencil"></i>
-        </button>`,
-      onCellClicked: (params) => {
-        const target = params.event?.target as HTMLElement;
-        if (target?.closest('.edit-btn')) {
-          this.openEditModal(params.data);
-        }
-      }
-    },
-  ];
+  // grid columns: Die Number + one rate column for every operation (comes from the API) + Action
+  columnDefs: ColDef[] = [];
 
   public defaultColDef: ColDef = {
     editable: false,
@@ -48,19 +30,58 @@ export class DieRateConfigComponent implements OnInit {
   constructor(private fb: FormBuilder, private service: HrmserviceService, private toastr: ToastrService) { }
 
   ngOnInit() {
-    this.getDieRateData();
-
     this.EditDieRateForm = this.fb.group({
       die_number: [{ value: '', disabled: true }],
-      remark: [{ value: '', disabled: true }],
-      die_rate: ['', [Validators.required, Validators.min(0)]],
+      rates: this.fb.array([]),
     });
+
+    this.buildColumns([]);
+    this.getDieRateData();
+  }
+
+  get ratesArray(): FormArray {
+    return this.EditDieRateForm.get('rates') as FormArray;
+  }
+
+  private buildColumns(operations: any[]) {
+    const rateColumns: ColDef[] = operations.map((op: any) => ({
+      headerName: `${op.operation_name} Rate`,
+      colId: `op_${op.operation_id}`,
+      sortable: true,
+      filter: true,
+      valueGetter: (params: any) => {
+        const rate = params.data?.rates?.find((r: any) => r.operation_id === op.operation_id);
+        return rate ? Number(rate.die_rate) : 0;
+      },
+      valueFormatter: (params: any) => Number(params.value ?? 0).toFixed(2),
+    }));
+
+    this.columnDefs = [
+      { headerName: 'Die Number', field: 'die_number', sortable: true, filter: true },
+      ...rateColumns,
+      {
+        headerName: 'Action',
+        sortable: false,
+        filter: false,
+        cellRenderer: () =>
+          `<button type="button" class="btn btn-sm mb-1 edit-btn" style="background-color:#C8E3FF">
+          <i class="bi bi-pencil"></i>
+          </button>`,
+        onCellClicked: (params) => {
+          const target = params.event?.target as HTMLElement;
+          if (target?.closest('.edit-btn')) {
+            this.openEditModal(params.data);
+          }
+        }
+      },
+    ];
   }
 
   getDieRateData() {
     this.service.post('fetch-die-rate', {}).subscribe(
       (res: any) => {
         if (res.status === 'success') {
+          this.buildColumns(res.operations || []);
           this.rowData = res.data;
           this.applyFilter();
         }
@@ -73,10 +94,16 @@ export class DieRateConfigComponent implements OnInit {
     this.selectedRowData = rowData;
     this.isEditSubmitted = false;
 
-    this.EditDieRateForm.patchValue({
-      die_number: rowData.die_number,
-      remark: rowData.remark,
-      die_rate: rowData.die_rate,
+    this.EditDieRateForm.patchValue({ die_number: rowData.die_number });
+
+    // one rate input for every operation (a new operation added in the master shows up here automatically)
+    this.ratesArray.clear();
+    (rowData.rates || []).forEach((r: any) => {
+      this.ratesArray.push(this.fb.group({
+        operation_id: [r.operation_id],
+        operation_name: [r.operation_name],
+        die_rate: [r.die_rate, [Validators.required, Validators.min(0)]],
+      }));
     });
 
     const modalElement = document.getElementById('editdieratemodal');
@@ -94,8 +121,11 @@ export class DieRateConfigComponent implements OnInit {
     }
 
     const payload = {
-      id: this.selectedRowData.id,
-      die_rate: this.EditDieRateForm.value.die_rate
+      die_id: this.selectedRowData.die_id,
+      rates: this.ratesArray.value.map((r: any) => ({
+        operation_id: r.operation_id,
+        die_rate: r.die_rate
+      }))
     };
 
     this.service.post('edit-die-rate', payload).subscribe(
@@ -121,8 +151,7 @@ export class DieRateConfigComponent implements OnInit {
     this.filteredRows = !text
       ? [...this.rowData]
       : this.rowData.filter((row: any) =>
-        (row.die_number ?? '').toString().toLowerCase().includes(text) ||
-        (row.remark ?? '').toString().toLowerCase().includes(text)
+        (row.die_number ?? '').toString().toLowerCase().includes(text)
       );
   }
 }

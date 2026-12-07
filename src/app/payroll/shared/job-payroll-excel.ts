@@ -7,9 +7,9 @@ import * as FileSaver from 'file-saver';
  * Layout follows the "die_rate_Oct_26" salary sheet: one block per employee, blocks are placed side by side
  * (one empty column between them). Every block has
  *   - title + employee name
- *   - header row  : Date | die numbers
- *   - RATE row    : die rate
- *   - one row per day of the month with the jobs done on every die
+ *   - header row  : Date | Helper Hours | die number (operation) ...  (one column per die + operation)
+ *   - RATE row    : helper rate per hour, die rate of the operation
+ *   - one row per day of the month with the helper hours and the jobs done on every die / operation
  *   - Total row   : jobs per die      (=SUM of the days)
  *   - amount row  : total x rate      (=ROUND(total*rate))
  *   - salary summary (job salary, add / deductions, statutory, PT) and the yellow "Total Salary" row
@@ -17,8 +17,9 @@ import * as FileSaver from 'file-saver';
  * Used by Manage Payroll and Approve Payroll, so both screens always produce the same sheet.
  *
  * Expected row (employee) fields - same names the payroll list APIs return:
- *   emp_name, die_details[{die_id, die_number, jobs_done, die_rate, amount}], die_daily[{work_date, die_id, jobs_done}],
- *   job_amount, misc_expense, adv_deduction, misc_deduction, deduction, pf_employee_deduction,
+ *   emp_name, die_details[{die_id, die_number, operation_id, operation_name, jobs_done, die_rate, amount}],
+ *   die_daily[{work_date, die_id, operation_id, jobs_done}], helper_rate, helper_daily[{work_date, hours}],
+ *   job_amount (die amounts + helper amount), misc_expense, adv_deduction, misc_deduction, deduction, pf_employee_deduction,
  *   pf_employer_contribution, esic_deduction, total_tax_deduction, net_salary
  */
 
@@ -26,7 +27,7 @@ const FONT_NAME = 'Times New Roman';
 const SHEET_NAME = 'Job Payroll';
 const SALARY_LABEL = 'JOB SALARY';
 const DATE_FORMAT = '[$-409]d\\-mmm\\-yy;@';
-const MIN_BLOCK_COLUMNS = 3;   // date + 2 die columns, keeps room for the summary label (2 cols) and value (1 col)
+const MIN_BLOCK_COLUMNS = 3;   // date + helper hours + 1 die column, keeps room for the summary label (2 cols) and value (1 col)
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const THIN: Partial<ExcelJS.Border> = { style: 'thin', color: { argb: 'FF000000' } };
@@ -90,14 +91,20 @@ function writeEmployeeBlock(
   ws: ExcelJS.Worksheet, emp: any, startCol: number, year: number, month: number,
   daysInMonth: number, monthLabel: string
 ): number {
+  // one column per die + operation (same die with a different operation is a different column / rate)
   const dies: any[] = [...(emp.die_details ?? [])].sort((a: any, b: any) =>
-    String(a.die_number).localeCompare(String(b.die_number), undefined, { numeric: true }));
+    String(a.die_number).localeCompare(String(b.die_number), undefined, { numeric: true })
+    || num(a.operation_id) - num(b.operation_id));
   const daily: any[] = emp.die_daily ?? [];
   const hasDaily = daily.length > 0;
+  const helperDaily: any[] = emp.helper_daily ?? [];
+  const helperRate = num(emp.helper_rate);
 
-  const width = Math.max(1 + dies.length, MIN_BLOCK_COLUMNS);
+  // column order: Date | Helper Hours | dies...
+  const helperCol = startCol + 1;
+  const width = Math.max(2 + dies.length, MIN_BLOCK_COLUMNS);
   const lastCol = startCol + width - 1;
-  const firstDieCol = startCol + 1;
+  const firstDieCol = startCol + 2;
 
   const R_TITLE = 1, R_NAME = 2, R_HEAD = 3, R_RATE = 4, R_FIRST = 5;
   const R_LAST = R_FIRST + daysInMonth - 1;
@@ -107,12 +114,20 @@ function writeEmployeeBlock(
 
   const addr = (r: number, c: number) => ws.getCell(r, c).address;
 
-  // jobs per (date, die)
+  // jobs per (date, die, operation)
   const jobsByDay = new Map<string, number>();
   daily.forEach((d: any) => {
-    const key = `${String(d.work_date).substring(0, 10)}|${d.die_id}`;
+    const key = `${String(d.work_date).substring(0, 10)}|${d.die_id}|${num(d.operation_id)}`;
     jobsByDay.set(key, (jobsByDay.get(key) ?? 0) + num(d.jobs_done));
   });
+
+  // helper hours per date
+  const helperByDay = new Map<string, number>();
+  helperDaily.forEach((h: any) => {
+    const key = String(h.work_date).substring(0, 10);
+    helperByDay.set(key, (helperByDay.get(key) ?? 0) + num(h.hours));
+  });
+  const totalHelperHours = round(helperDaily.reduce((sum: number, h: any) => sum + num(h.hours), 0), 2);
 
   // column widths
   ws.getColumn(startCol).width = 10;
@@ -142,9 +157,13 @@ function writeEmployeeBlock(
   }
   ws.getCell(R_HEAD, startCol).value = 'Date';
   ws.getCell(R_RATE, startCol).value = 'RATE';
+  ws.getCell(R_HEAD, helperCol).value = 'Helper Hours';
+  ws.getCell(R_RATE, helperCol).value = helperRate;
   dies.forEach((d: any, i: number) => {
     const dieNo = String(d.die_number).trim();
-    ws.getCell(R_HEAD, firstDieCol + i).value = /^\d+$/.test(dieNo) ? Number(dieNo) : dieNo;
+    const opName = String(d.operation_name ?? '').trim();
+    // old snapshots (before operation wise rates) have no operation: only the die number is shown
+    ws.getCell(R_HEAD, firstDieCol + i).value = opName ? `${dieNo} (${opName})` : (/^\d+$/.test(dieNo) ? Number(dieNo) : dieNo);
     ws.getCell(R_RATE, firstDieCol + i).value = num(d.die_rate);
   });
 
@@ -156,10 +175,16 @@ function writeEmployeeBlock(
     styleCell(ws.getCell(r, startCol), { bold: true, size: 10, numFmt: DATE_FORMAT });
     ws.getCell(r, startCol).value = new Date(Date.UTC(year, month - 1, day));
 
+    styleCell(ws.getCell(r, helperCol));
+    const helperHrs = helperByDay.get(dateKey);
+    if (helperHrs) {
+      ws.getCell(r, helperCol).value = helperHrs;
+    }
+
     for (let c = firstDieCol; c <= lastCol; c++) {
       styleCell(ws.getCell(r, c));
       const die = dies[c - firstDieCol];
-      const jobs = die ? jobsByDay.get(`${dateKey}|${die.die_id}`) : undefined;
+      const jobs = die ? jobsByDay.get(`${dateKey}|${die.die_id}|${num(die.operation_id)}`) : undefined;
       if (jobs) {
         ws.getCell(r, c).value = jobs;
       }
@@ -172,6 +197,16 @@ function writeEmployeeBlock(
     styleCell(ws.getCell(R_AMOUNT, c), { bold: true });
   }
   ws.getCell(R_TOTAL, startCol).value = 'Total';
+
+  // helper hours: total hours and amount (hours x rate), like the die columns
+  ws.getCell(R_TOTAL, helperCol).value = {
+    formula: `SUM(${addr(R_FIRST, helperCol)}:${addr(R_LAST, helperCol)})`,
+    result: totalHelperHours
+  };
+  ws.getCell(R_AMOUNT, helperCol).value = {
+    formula: `ROUND(${addr(R_TOTAL, helperCol)}*${addr(R_RATE, helperCol)},2)`,
+    result: round(totalHelperHours * helperRate, 2)
+  };
 
   dies.forEach((d: any, i: number) => {
     const c = firstDieCol + i;
@@ -191,12 +226,11 @@ function writeEmployeeBlock(
   const summary: { label: string; value: any }[] = [
     {
       label: SALARY_LABEL,
-      value: dies.length > 0
-        ? {
-          formula: `ROUND(SUM(${addr(R_AMOUNT, firstDieCol)}:${addr(R_AMOUNT, firstDieCol + dies.length - 1)}),2)`,
-          result: num(emp.job_amount)
-        }
-        : num(emp.job_amount)
+      // helper amount + every die / operation amount
+      value: {
+        formula: `ROUND(SUM(${addr(R_AMOUNT, helperCol)}:${addr(R_AMOUNT, firstDieCol + Math.max(dies.length, 1) - 1)}),2)`,
+        result: num(emp.job_amount)
+      }
     },
     { label: 'Add Other', value: num(emp.misc_expense) },
     { label: 'Deduction Salary Adv', value: num(emp.adv_deduction) },

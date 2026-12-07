@@ -65,6 +65,12 @@ export class PayrollSummariesComponent {
   isMiscOtSubmitted: boolean = false;
   isSavingMiscOt: boolean = false;
 
+  // Helper hours (job based operators only): date + hours, one rate for the month set by admin
+  helperForm: FormGroup;
+  helperList: any[] = [];
+  isHelperSubmitted: boolean = false;
+  isSavingHelper: boolean = false;
+
   constructor(private route: ActivatedRoute, private router: Router, private formBuilder: FormBuilder, private modalService: ModalServiceService, private service: HrmserviceService, private toastr: ToastrService) {
     this.payrollDetails = this.formBuilder.group({
       id: ['', [Validators.required]],
@@ -84,6 +90,42 @@ export class PayrollSummariesComponent {
       reason: ['', [Validators.required, Validators.maxLength(200)]],
       otHours: ['', [Validators.required, Validators.pattern(/^\d+(\.\d{1,2})?$/), Validators.min(0.01), Validators.max(24)]]
     });
+
+    this.helperForm = this.formBuilder.group({
+      helperDate: ['', [Validators.required]],
+      hours: ['', [Validators.required, Validators.pattern(/^\d+(\.\d{1,2})?$/), Validators.min(0.01), Validators.max(24)]],
+      rate: ['', [Validators.required, Validators.pattern(/^\d+(\.\d{1,2})?$/), Validators.min(0.01)]]
+    });
+  }
+
+  // helper hours only for job (die rate) based operators
+  get showHelperHours(): boolean {
+    return this.isJobBased && Number(this.employeeDetails?.role_id) === 2;
+  }
+
+  // amount for the entered hours = hours * rate of the month
+  get helperPreviewAmount(): number {
+    const hours = Number(this.helperForm.value.hours);
+    const rate = Number(this.helperForm.value.rate);
+    if (!hours || !rate) return 0;
+    return Math.round(hours * rate * 100) / 100;
+  }
+
+  get helperTotalHours(): number {
+    return Math.round(this.helperList.reduce((s: number, x: any) => s + Number(x.hours), 0) * 100) / 100;
+  }
+
+  get helperTotalAmount(): number {
+    return Math.round(this.helperList.reduce((s: number, x: any) => s + Number(x.amount), 0) * 100) / 100;
+  }
+
+  get hasHelperAmount(): boolean {
+    return Number(this.calculationData?.helper_amount ?? 0) > 0;
+  }
+
+  // job amount without the helper amount (die wise total)
+  get dieAmountTotal(): number {
+    return Math.round((Number(this.calculationData?.job_amount ?? 0) - Number(this.calculationData?.helper_amount ?? 0)) * 100) / 100;
   }
 
   // payroll month as YYYY-MM
@@ -207,6 +249,11 @@ export class PayrollSummariesComponent {
         this.calculationData = res.data.calculation;
         this.expensesList = res.data.expenses || [];
         this.miscOtList = res.data.misc_overtime || [];
+        this.helperList = res.data.helper_hours || [];
+        // rate is one for the whole month: keep what the admin is typing, else use the saved / last used rate
+        if (!this.helperForm.value.rate && res.data.helper_rate) {
+          this.helperForm.patchValue({ rate: res.data.helper_rate });
+        }
 
 
         this.payrollDetails.patchValue({
@@ -405,6 +452,104 @@ export class PayrollSummariesComponent {
       error: () => {
         this.isLoading = false;
         this.isSavingMiscOt = false;
+        this.toastr.error('Something went wrong');
+      }
+    });
+  }
+
+  // ---- Helper hours (job based operators) ----
+  addHelperHours() {
+    this.isHelperSubmitted = true;
+    if (this.helperForm.invalid) {
+      this.toastr.error('Please enter required fields');
+      return;
+    }
+    if (this.isSavingHelper) return;
+
+    const selectedDate = this.helperForm.value.helperDate;
+    const sameDateExists = this.helperList.some((x: any) => String(x.helper_date).substring(0, 10) === selectedDate);
+    if (sameDateExists && !confirm('Helper hours are already added for this date. Do you want to add one more entry for the same date?')) {
+      return;
+    }
+
+    this.isSavingHelper = true;
+    this.isLoading = true;
+    this.service.post('add/helper-hours', {
+      employee_id: this.employee_id,
+      year_month: this.payrollYearMonth,
+      helper_date: selectedDate,
+      hours: this.helperForm.value.hours,
+      rate_per_hr: this.helperForm.value.rate
+    }).subscribe({
+      next: (res: any) => {
+        if (res.status === 'success') {
+          this.toastr.success('Helper hours added successfully');
+          this.helperForm.patchValue({ helperDate: '', hours: '' });
+          this.isHelperSubmitted = false;
+          this.getSinglePayroll();
+        } else {
+          this.isLoading = false;
+          this.toastr.error(res.message || 'Something went wrong');
+        }
+        this.isSavingHelper = false;
+      },
+      error: () => {
+        this.isLoading = false;
+        this.isSavingHelper = false;
+        this.toastr.error('Something went wrong');
+      }
+    });
+  }
+
+  // change only the rate of the month (re-prices all the entries)
+  updateHelperRate() {
+    const rateControl = this.helperForm.get('rate');
+    if (!rateControl || rateControl.invalid) {
+      this.toastr.error('Please enter a valid helper rate');
+      return;
+    }
+    if (this.helperList.length === 0) {
+      return;   // nothing to re-price, the rate is saved with the first entry
+    }
+    this.isLoading = true;
+    this.service.post('update/helper-rate', {
+      employee_id: this.employee_id,
+      year_month: this.payrollYearMonth,
+      rate_per_hr: rateControl.value
+    }).subscribe({
+      next: (res: any) => {
+        if (res.status === 'success') {
+          this.toastr.success('Helper rate updated successfully');
+          this.getSinglePayroll();
+        } else {
+          this.isLoading = false;
+          this.toastr.error(res.message || 'Something went wrong');
+        }
+      },
+      error: () => {
+        this.isLoading = false;
+        this.toastr.error('Something went wrong');
+      }
+    });
+  }
+
+  deleteHelperHours(helper_id: number) {
+    if (!confirm('Are you sure you want to delete these helper hours?')) {
+      return;
+    }
+    this.isLoading = true;
+    this.service.post('delete/helper-hours', { helper_id }).subscribe({
+      next: (res: any) => {
+        if (res.status === 'success') {
+          this.toastr.success('Helper hours deleted successfully');
+          this.getSinglePayroll();
+        } else {
+          this.isLoading = false;
+          this.toastr.error(res.message || 'Something went wrong');
+        }
+      },
+      error: () => {
+        this.isLoading = false;
         this.toastr.error('Something went wrong');
       }
     });

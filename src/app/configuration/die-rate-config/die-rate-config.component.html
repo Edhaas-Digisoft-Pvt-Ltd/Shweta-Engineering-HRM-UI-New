@@ -1,7 +1,7 @@
 <div class="right-panel">
     <div class="row mb-2 mt-0 justify-content-end">
         <div class="col-md-4">
-            <input type="text" class="form-control" placeholder="Search Die Number or Remark" [(ngModel)]="searchText"
+            <input type="text" class="form-control" placeholder="Search Die Number" [(ngModel)]="searchText"
                 (ngModelChange)="applyFilter()" />
         </div>
     </div>
@@ -28,16 +28,16 @@
                             <input type="text" class="form-control" id="die_number" formControlName="die_number" />
                         </div>
 
-                        <div class="col-5">
-                            <label for="remark">Remark</label>
-                            <input type="text" class="form-control" id="remark" formControlName="remark" />
-                        </div>
+                    </div>
 
-                        <div class="col-3">
-                            <label for="die_rate">Die Rate<span class="text-danger">*</span></label>
-                            <input type="number" min="0" step="0.01" class="form-control" id="die_rate"
+                    <!-- one rate for every operation of the operation master (dynamic) -->
+                    <div class="row mt-2" formArrayName="rates">
+                        <div class="col-4" *ngFor="let rate of ratesArray.controls; let i = index" [formGroupName]="i">
+                            <label [for]="'die_rate_' + i">{{ rate.value.operation_name }} Rate<span
+                                    class="text-danger">*</span></label>
+                            <input type="number" min="0" step="0.01" class="form-control" [id]="'die_rate_' + i"
                                 formControlName="die_rate"
-                                [ngClass]="{'is-invalid': isEditSubmitted && EditDieRateForm.get('die_rate')?.invalid}" />
+                                [ngClass]="{'is-invalid': isEditSubmitted && rate.get('die_rate')?.invalid}" />
                         </div>
                     </div>
 
