@@ -381,7 +381,8 @@
 
                 <div class="row my-2 gap-2 row-gap-3">
                     <div class="col attendanceAdvanceSalaryWrapper">
-                        <div class=" p-3  border " style="border-radius: 10px;">
+                        <!-- donut -->
+                        <!-- <div class=" p-3  border " style="border-radius: 10px;">
 
 
                             <div class="row gx-0">
@@ -398,6 +399,41 @@
                                             font-size:20px;font-weight:bold;text-align:center">
                                         <div>Total Days</div>
                                         <div>{{ totalAttendance }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div> -->
+
+                        <div class="attendance-col">
+                            <div class="p-3 border lm-card" style="border-radius: 10px;"
+                                *ngFor="let p of attendancePeriods; let isLast = last"
+                                [style.flex-grow]="(isLast && showHours) ? 2 : 1">
+
+                                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                                    <h5 class="mb-0">
+                                        <i class="bi bi-calendar-check me-2 text-primary"></i>{{ p.title }}
+                                    </h5>
+                                    <small class="text-muted">{{ p.from | date:'d MMM' }} - {{ p.to | date:'d MMM'
+                                        }}</small>
+                                </div>
+
+                                <div class="lm-grid">
+                                    <div class="lm-box lm-hours" *ngIf="showHours">
+                                        <span><i class="bi bi-clock me-1"></i>Total Hours</span>
+                                        <strong>{{ p.data.total_hours | number:'1.2-2' }}</strong>
+                                    </div>
+                                    <div class="lm-box lm-overtime" *ngIf="showHours">
+                                        <span><i class="bi bi-clock-history me-1"></i>Overtime Hours</span>
+                                        <strong>{{ p.data.overtime_hrs | number:'1.2-2' }}</strong>
+                                    </div>
+                                    <!-- Present days: last month for hourly employees, both months for the others -->
+                                    <div class="lm-box lm-present" *ngIf="isLast || !showHours">
+                                        <span><i class="bi bi-check-lg me-1"></i>Present Days</span>
+                                        <strong>{{ p.data.present_days }}</strong>
+                                    </div>
+                                    <div class="lm-box lm-late" *ngIf="isLast && showHours">
+                                        <span><i class="bi bi-alarm me-1"></i>Late Marks</span>
+                                        <strong>{{ p.data.late_marks }}</strong>
                                     </div>
                                 </div>
                             </div>

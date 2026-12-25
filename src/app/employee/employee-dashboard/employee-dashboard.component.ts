@@ -2,7 +2,6 @@ import { Component, ElementRef, ViewChild } from '@angular/core';
 import { FormGroup, FormBuilder, Validators, AbstractControl } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ColDef } from 'ag-grid-community';
-import { ChartData, ChartOptions } from 'chart.js';
 import { ToastrService } from 'ngx-toastr';
 import { HrmserviceService } from 'src/app/hrmservice.service';
 import { ModalServiceService } from 'src/app/modal-service.service';
@@ -151,6 +150,7 @@ export class EmployeeDashboardComponent {
 
     this.advanceSalaryForm.valueChanges.subscribe(() => this.calculateInstallment());
     this.fetchEmployee(this.employee_id);
+    this.fetchAttendanceOverview();
 
     this.isLoading = false;
 
@@ -258,7 +258,6 @@ export class EmployeeDashboardComponent {
       this.company_id = res.data.employee.company_id;
       this.bonusData = res.data.bonus;
       this.getLeaveTypes();
-      this.updateAttendanceChart();
     });
   }
 
@@ -533,64 +532,17 @@ export class EmployeeDashboardComponent {
     }
   }
 
-  public doughnutChartLabels: string[] = ['Present Days', 'Absent Days', 'Late Marks'];
+  attendancePeriods: any[] = [];
+  showHours = false;
 
-  public doughnutChartData: ChartData<'doughnut'> = {
-    labels: this.doughnutChartLabels,
-    datasets: [
-      {
-        data: [0, 0, 0],
-        backgroundColor: ['#3A79D1', '#7C0A02', '#F5A623'],
-        hoverOffset: 10,
+  fetchAttendanceOverview() {
+    this.service.post('employee/attendance-overview', { employe_id: Number(this.employee_id) }).subscribe({
+      next: (res: any) => {
+        this.showHours = res.show_hours;
+        this.attendancePeriods = res.periods || [];
       },
-    ],
-  };
-
-  updateAttendanceChart(): void {
-    const attendance = this.Employee_Data?.lastMonthAttendance;
-
-    if (!attendance) return;
-
-    const present = Number(attendance.present_days) || 0;
-    const absent = Number(attendance.absent_days) || 0;
-    const late = Number(attendance.late_marks) || 0;
-
-    this.doughnutChartData = {
-      labels: this.doughnutChartLabels,
-      datasets: [
-        {
-          data: [present, absent, late],
-          backgroundColor: ['#3A79D1', '#7C0A02', '#F5A623'],
-          hoverOffset: 10,
-        },
-      ],
-    };
-  }
-
-  public doughnutChartOptions: ChartOptions<'doughnut'> = {
-    responsive: true,
-    cutout: '80%',
-    plugins: {
-      legend: {
-        position: 'bottom',
-        labels: {
-          boxWidth: 12,
-          font: {
-            size: 12,
-          },
-        },
-      },
-      datalabels: {
-        display: false,
-      },
-    },
-  };
-
-  // ✅ Total attendance getter
-  get totalAttendance(): number {
-    const a = this.Employee_Data?.lastMonthAttendance;
-    return (Number(a?.present_days));
-    // return (Number(a?.present_days) || 0) + (Number(a?.absent_days) || 0) + (Number(a?.late_marks) || 0);
+      error: () => this.attendancePeriods = []
+    });
   }
 
   updateData() {

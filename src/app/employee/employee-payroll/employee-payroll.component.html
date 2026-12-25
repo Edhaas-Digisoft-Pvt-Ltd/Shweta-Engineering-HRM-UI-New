@@ -1,0 +1,195 @@
+<div class="container-fluid">
+    <h4 class="mb-3">Check Payroll</h4>
+
+    <div class="row g-2 mb-3">
+        <div class="col-md-3">
+            <select class="form-select" [(ngModel)]="selectedMonth">
+                <option *ngFor="let m of months; let i = index" [ngValue]="i + 1">{{ m }}</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select class="form-select" [(ngModel)]="selectedYear">
+                <option *ngFor="let y of years" [ngValue]="y">{{ y }}</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary btncolor" (click)="loadPayroll()" [disabled]="isLoading">Show</button>
+        </div>
+    </div>
+
+    <div *ngIf="isLoading">Loading...</div>
+    <div class="alert alert-warning" *ngIf="message">{{ message }}</div>
+
+    <ng-container *ngIf="data">
+        <div class="alert" [ngClass]="data.payroll_status === 'Approved' ? 'alert-success' : 'alert-info'">
+            {{ data.payroll_status === 'Approved' ? 'Payroll is approved.' : 'Pending approval.' }}
+        </div>
+
+        <p class="mb-1"><strong>{{ data.employee?.emp_name }}</strong> ({{ data.employee?.employee_code }}),
+            {{ data.employee?.company_name }}</p>
+        <div class="d-flex flex-wrap align-items-center gap-3 my-3">
+            <div class="attendance-box">
+                <span>Present Days</span>
+                <strong>{{ data.attendance.present_days }}</strong>
+            </div>
+            <div class="attendance-box" *ngIf="data.payroll.is_non_time_based != 1">
+                <span>Overtime Hrs</span>
+                <strong>{{ data.attendance.overtime_hrs }}</strong>
+            </div>
+            <div class="attendance-box" *ngIf="data.payroll.is_non_time_based != 1 && data.payroll.total_hours > 0">
+                <span>Total Hours</span>
+                <strong>{{ data.payroll.total_hours | number:'1.2-2' }}</strong>
+            </div>
+
+            <div class="ms-auto d-flex gap-2">
+                <button type="button" class="btn btn-primary" (click)="viewAttendance()">
+                    <i class="bi bi-calendar-check me-1"></i> View Attendance
+                </button>
+                <button type="button" class="btn btn-primary" *ngIf="hasExtraEntries" data-bs-toggle="modal"
+                    data-bs-target="#extraEntriesModal">
+                    <i class="bi bi-list-ul me-1"></i> Miscellaneous Entries
+                </button>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-6">
+                <table class="table table-bordered">
+                    <thead>
+                        <tr>
+                            <th>Earnings</th>
+                            <th class="text-end">Amount (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr *ngFor="let r of earnings">
+                            <td>{{ r.label }}</td>
+                            <td class="text-end">{{ r.amount | number:'1.2-2' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <table class="table table-bordered">
+                    <thead>
+                        <tr>
+                            <th>Deductions</th>
+                            <th class="text-end">Amount (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr *ngFor="let r of deductions">
+                            <td>{{ r.label }}</td>
+                            <td class="text-end">{{ r.amount | number:'1.2-2' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="net-salary-bar">
+                <span>Net Salary</span>
+                <strong>₹ {{ data.payroll.net_salary | number:'1.2-2' }}</strong>
+            </div>
+        </div>
+
+        <div class="table-responsive" *ngIf="data.die_details.length">
+            <h6>Job Details</h6>
+            <table class="table table-sm table-bordered">
+                <tr>
+                    <th>Die No</th>
+                    <th>Operation</th>
+                    <th>Jobs</th>
+                    <th>Rate</th>
+                    <th>Amount</th>
+                </tr>
+                <tr *ngFor="let d of data.die_details">
+                    <td>{{ d.die_number }}</td>
+                    <td>{{ d.operation_name || '-' }}</td>
+                    <td>{{ d.jobs_done }}</td>
+                    <td>{{ d.die_rate }}</td>
+                    <td>{{ d.amount }}</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="modal fade" id="extraEntriesModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Miscellaneous Entries - {{ months[shownMonth - 1] }} {{ shownYear }}
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+
+                        <ng-container *ngIf="data.expenses.length">
+                            <h6>Miscellaneous Entries</h6>
+                            <table class="table table-sm table-bordered">
+                                <thead>
+                                    <tr>
+                                        <th>Reason</th>
+                                        <th class="text-end">Amount (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr *ngFor="let e of data.expenses">
+                                        <td>{{ e.expense_description }}</td>
+                                        <td class="text-end">{{ e.expense_amount | number:'1.2-2' }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </ng-container>
+
+                        <ng-container *ngIf="data.misc_overtime.length">
+                            <h6>Miscellaneous Overtime <small class="text-muted">(included in Overtime)</small></h6>
+                            <table class="table table-sm table-bordered">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Reason</th>
+                                        <th>Hours</th>
+                                        <th class="text-end">Amount (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr *ngFor="let o of data.misc_overtime">
+                                        <td>{{ o.ot_date | date:'dd-MM-yyyy' }}</td>
+                                        <td>{{ o.reason }}</td>
+                                        <td>{{ o.ot_hours }}</td>
+                                        <td class="text-end">{{ o.amount | number:'1.2-2' }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </ng-container>
+
+                        <ng-container *ngIf="data.helper_hours.length">
+                            <h6>Helper Hours <small class="text-muted">(included in Job Amount)</small></h6>
+                            <table class="table table-sm table-bordered">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Hours</th>
+                                        <th>Rate</th>
+                                        <th class="text-end">Amount (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr *ngFor="let h of data.helper_hours">
+                                        <td>{{ h.helper_date | date:'dd-MM-yyyy' }}</td>
+                                        <td>{{ h.hours }}</td>
+                                        <td>{{ h.rate_per_hr }}</td>
+                                        <td class="text-end">{{ h.amount | number:'1.2-2' }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </ng-container>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </ng-container>
+</div>

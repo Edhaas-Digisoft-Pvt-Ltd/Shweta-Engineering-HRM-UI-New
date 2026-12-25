@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { ColDef } from 'ag-grid-community';
 import { HrmserviceService } from 'src/app/hrmservice.service';
 import { ToastrService } from 'ngx-toastr';
+import { ActivatedRoute } from '@angular/router';
 
 @Component({
   selector: 'app-employee-verified-attendance',
@@ -25,7 +26,7 @@ export class EmployeeVerifiedAttendanceComponent {
     filter: true
   };
 
-  constructor(private service: HrmserviceService, private toastr: ToastrService) { }
+  constructor(private service: HrmserviceService, private toastr: ToastrService, private route: ActivatedRoute) { }
 
   ngOnInit() {
     const isAdmin = sessionStorage.getItem('roleName') === 'Admin';
@@ -40,6 +41,17 @@ export class EmployeeVerifiedAttendanceComponent {
     }
 
     this.initializeColumns();
+
+    const year = Number(this.route.snapshot.queryParamMap.get('year'));
+    const month = Number(this.route.snapshot.queryParamMap.get('month'));
+
+    if (year && month >= 1 && month <= 12) {
+      const mm = String(month).padStart(2, '0');
+      const lastDay = new Date(year, month, 0).getDate();
+      this.startDate = `${year}-${mm}-01`;
+      this.endDate = `${year}-${mm}-${lastDay}`;
+    }
+
     this.fetchEmployeeAttendance();
   }
 

@@ -1,0 +1,52 @@
+.attendance-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 160px;
+  padding: 10px 20px;
+  border: 1px solid #cfe0f3;
+  border-radius: 8px;
+  background: #f3f8fe;
+}
+
+.attendance-box span {
+  font-size: 13px;
+  color: #555;
+}
+
+.attendance-box strong {
+  font-size: 22px;
+  color: #3674B5;
+}
+
+.btncolor {
+  background: #3674B5;
+  color: white;
+}
+
+.net-salary-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  margin-bottom: 1rem;
+  border: 2px solid #3674B5;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+}
+
+.net-salary-bar span {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.net-salary-bar strong {
+  font-size: 24px;
+}
+
+#extraEntriesModal thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}

@@ -78,6 +78,7 @@ import { SalaryIncrementComponent } from './salary-increment/salary-increment.co
 import { UpcomingLeavesComponent } from './leave/upcoming-leaves/upcoming-leaves.component';
 import { EmployeeVerifiedAttendanceComponent } from './employee-verified-attendance/employee-verified-attendance.component';
 import { DieRateConfigComponent } from './configuration/die-rate-config/die-rate-config.component';
+import { EmployeePayrollComponent } from './employee/employee-payroll/employee-payroll.component';
 // FullCalendarModule.registerPlugins([dayGridPlugin]);
 
 //onkar
@@ -149,6 +150,7 @@ import { DieRateConfigComponent } from './configuration/die-rate-config/die-rate
     UpcomingLeavesComponent,
     EmployeeVerifiedAttendanceComponent,
     DieRateConfigComponent,
+    EmployeePayrollComponent,
 
   ],
   imports: [
